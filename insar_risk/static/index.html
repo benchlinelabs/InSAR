@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Benchline InSAR &amp; Risk v1.0.0 — Sentinel-1 SBAS/PSI &amp; Riesgo SGC</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/insar_mark.svg" />
+  <link rel="stylesheet" href="/static/vendor/leaflet.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/vendor/echarts.min.js"></script>
+  <script src="/static/vendor/leaflet.js"></script>
+</head>
+<body>
+  <header class="menubar">
+    <div class="brand">
+      <img src="/static/assets/insar_mark.svg" alt="InSAR &amp; Risk" class="brand-mark" />
+      <span class="brand-name">InSAR &amp; Risk</span>
+      <span class="brand-ver">v1.0.0</span>
+    </div>
+
+    <nav class="menu-list" id="menuBar">
+      <div class="menu-item">
+        <button class="menu-btn" data-menu="m-file">Archivo</button>
+        <div class="menu-drop" id="m-file">
+          <button onclick="saveAndAnalyze()"><span>Guardar y reprocesar stack</span><span class="m-kbd">Ctrl+S</span></button>
+          <div class="m-sep"></div>
+          <div class="m-label">Áreas de Estudio Colombia</div>
+          <button onclick="loadPreset('bogota_cerros_insar_sgc')"><span>Bogotá — Ciudad Bolívar &amp; Subsidencia Sur</span></button>
+          <button onclick="loadPreset('medellin_valle_aburra_laderas')"><span>Medellín — Ladera Oriental &amp; Las Palmas</span></button>
+          <div class="m-sep"></div>
+          <button onclick="triggerCsvImport()"><span>Importar dispersores PS/DS (.csv)…</span></button>
+        </div>
+      </div>
+
+      <div class="menu-item">
+        <button class="menu-btn" data-menu="m-insar">InSAR</button>
+        <div class="menu-drop" id="m-insar">
+          <button onclick="switchTab('map')"><span>1. Mapa PS/DS Sentinel-1 y Series d_LOS(t)</span><span class="m-kbd">Alt+1</span></button>
+          <button onclick="switchTab('decomp')"><span>2. Descomposición 2D (v_Up y v_EW) y Hotspots</span><span class="m-kbd">Alt+2</span></button>
+          <div class="m-sep"></div>
+          <button onclick="setCoherence(0.75)"><span>Filtro estricto coherencia γ ≥ 0.75</span></button>
+          <button onclick="setCoherence(0.65)"><span>Filtro estándar coherencia γ ≥ 0.65</span></button>
+        </div>
+      </div>
+
+      <div class="menu-item">
+        <button class="menu-btn" data-menu="m-risk">Riesgo SGC</button>
+        <div class="menu-drop" id="m-risk">
+          <button onclick="switchTab('susc')"><span>3. Susceptibilidad AHP + Mora-Vahrson</span><span class="m-kbd">Alt+3</span></button>
+          <button onclick="switchTab('roc')"><span>4. Validación ROC-AUC vs. SIMMA</span><span class="m-kbd">Alt+4</span></button>
+          <button onclick="switchTab('matrix')"><span>5. Matriz de Riesgo Decreto 1077</span><span class="m-kbd">Alt+5</span></button>
+          <div class="m-sep"></div>
+          <button onclick="saveAndAnalyze()"><span>Recalcular modelo completo</span><span class="m-kbd">F5</span></button>
+        </div>
+      </div>
+
+      <div class="menu-item">
+        <button class="menu-btn" data-menu="m-view">Ver</button>
+        <div class="menu-drop" id="m-view">
+          <button onclick="toggleTheme()"><span>Alternar tema Claro / Oscuro</span><span class="m-kbd">Ctrl+D</span></button>
+          <button onclick="switchTab('report')"><span>Informe PDF y Vista Previa</span><span class="m-kbd">Alt+6</span></button>
+          <button onclick="refreshPreview()"><span>Actualizar vista previa PDF</span><span class="m-kbd">Ctrl+P</span></button>
+        </div>
+      </div>
+
+      <div class="menu-item">
+        <button class="menu-btn" data-menu="m-export">Exportar</button>
+        <div class="menu-drop" id="m-export">
+          <button onclick="exportFile('pdf','informe_insar_riesgo_sgc')"><span>PDF · Informe Integral InSAR + SGC (2 págs)</span><span class="m-kbd">Ctrl+P</span></button>
+          <button onclick="exportFile('pdf','ficha_velocidades_ps')"><span>PDF · Ficha Velocidades Sentinel-1 2D</span></button>
+          <button onclick="exportFile('pdf','resumen_decreto1077')"><span>PDF · Resumen Riesgo Decreto 1077</span></button>
+          <div class="m-sep"></div>
+          <button onclick="exportFile('xlsx')"><span>Libro Excel Formulado 4 Hojas (.xlsx)</span></button>
+          <button onclick="exportFile('geojson')"><span>Capa SIG GeoJSON (QGIS / ArcGIS)</span></button>
+          <button onclick="exportFile('kml')"><span>Puntos Google Earth (.kml)</span></button>
+        </div>
+      </div>
+
+      <div class="menu-item">
+        <button class="menu-btn" data-menu="m-help">Ayuda</button>
+        <div class="menu-drop" id="m-help">
+          <button onclick="openHelp('guide')"><span>Guía InSAR Sentinel-1 y Decreto 1077</span><span class="m-kbd">F1</span></button>
+          <button onclick="openHelp('qa')"><span>Verificación QA Matemática en vivo</span></button>
+          <button onclick="openHelp('shortcuts')"><span>Atajos de teclado</span></button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="menu-right">
+      <select id="areaSelect" class="proj-select" onchange="selectArea(this.value)"></select>
+      <button class="btn-primary btn-sm" onclick="saveAndAnalyze()">Procesar</button>
+      <button class="btn-ghost btn-sm" onclick="exportFile('geojson')">GeoJSON</button>
+      <button class="btn-ghost btn-sm" onclick="toggleTheme()" title="Alternar tema">◐</button>
+    </div>
+  </header>
+
+  <input type="file" id="csvInput" accept=".csv,.txt" style="display:none" onchange="handleCsvFile(this)" />
+
+  <div class="kpi-strip">
+    <div class="kpi-card">
+      <div class="kpi-lbl">DISPERSORES PS/DS VÁLIDOS</div>
+      <div class="kpi-val" id="kpiPts">—</div>
+      <div class="kpi-sub" id="kpiPtsSub">Filtro coherencia γ</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-lbl">VELOCIDAD MÁX |v_LOS|</div>
+      <div class="kpi-val" id="kpiVel">—</div>
+      <div class="kpi-sub" id="kpiVelSub">Rango Sentinel-1 C-band</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-lbl">FOCOS ACTIVOS (HOTSPOTS)</div>
+      <div class="kpi-val" id="kpiHot">—</div>
+      <div class="kpi-sub" id="kpiHotSub">Descomposición 2D ASC+DESC</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-lbl">CONSISTENCIA AHP (SAATY)</div>
+      <div class="kpi-val" id="kpiAhp">—</div>
+      <div class="kpi-sub" id="kpiAhpSub">Criterio CR &lt; 0.10</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-lbl">VALIDACIÓN ROC-AUC (SIMMA)</div>
+      <div class="kpi-val" id="kpiAuc">—</div>
+      <div class="kpi-sub" id="kpiAucSub">Inventario histórico SGC</div>
+    </div>
+  </div>
+
+  <div class="tabs-bar">
+    <button class="tab-btn active" data-tab="map" onclick="switchTab('map')">1. Mapa Sentinel-1 &amp; Series PS</button>
+    <button class="tab-btn" data-tab="decomp" onclick="switchTab('decomp')">2. Descomposición 2D &amp; Hotspots</button>
+    <button class="tab-btn" data-tab="susc" onclick="switchTab('susc')">3. Susceptibilidad AHP &amp; Mora-Vahrson</button>
+    <button class="tab-btn" data-tab="roc" onclick="switchTab('roc')">4. Validación ROC-AUC (SIMMA)</button>
+    <button class="tab-btn" data-tab="matrix" onclick="switchTab('matrix')">5. Riesgo Decreto 1077</button>
+    <button class="tab-btn" data-tab="report" onclick="switchTab('report')">6. Informe PDF, SIG &amp; Excel</button>
+  </div>
+
+  <main class="workspace">
+    <!-- TAB 1: MAPA SENTINEL-1 & SERIES PS -->
+    <section class="tab-panel active" id="tab-map">
+      <div class="split-2">
+        <div class="card">
+          <div class="card-head-row">
+            <h3>Mapa Geoespacial de Velocidades v_LOS (Haz clic en cualquier PS)</h3>
+            <div class="inline-ctrls">
+              <label class="inline-lbl">γ mín <input type="number" step="0.05" min="0.3" max="0.95" id="inCoh" style="width:60px" /></label>
+              <label class="inline-lbl">Umbral foco <input type="number" step="2" id="inHotTh" style="width:58px" /></label>
+              <button class="btn-primary btn-sm" onclick="saveAndAnalyze()">Filtrar</button>
+            </div>
+          </div>
+          <div id="insarMap" class="map-box"></div>
+        </div>
+        <div class="card">
+          <h3 id="tsTitle">Serie Multitemporal d_LOS(t) y Ajuste Estacional</h3>
+          <div id="psMetaBox" class="summary-grid"></div>
+          <div id="chPsTime" class="chart-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DESCOMPOSICIÓN 2D & HOTSPOTS -->
+    <section class="tab-panel" id="tab-decomp">
+      <div class="split-2">
+        <div class="card">
+          <h3>Vector 2D Ascendente + Descendente (v_Up Vertical vs. v_EW Horizontal)</h3>
+          <div id="chDecomp2D" class="chart-box-lg"></div>
+        </div>
+        <div class="card">
+          <h3>Focos Activos Detectados (Hotspots Sentinel-1)</h3>
+          <div class="table-wrap">
+            <table class="data-table compact" id="hotspotsTable">
+              <thead>
+                <tr><th>Sector</th><th>Pts</th><th>v_LOS pico</th><th>v_Up (mm/a)</th><th>v_EW (mm/a)</th><th>Acel.</th><th>Severidad</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SUSCEPTIBILIDAD AHP & MORA-VAHRSON -->
+    <section class="tab-panel" id="tab-susc">
+      <div class="split-2">
+        <div class="card">
+          <h3>Parámetros Disparadores Mora-Vahrson y Pesos AHP (Saaty)</h3>
+          <div class="form-grid-3">
+            <label>Aceleración PGA (g)<input type="number" step="0.02" id="inPga" /></label>
+            <label>Lluvia crítica 30d (mm)<input type="number" step="10" id="inRain" /></label>
+            <div style="display:flex;align-items:end"><button class="btn-primary" onclick="saveAndAnalyze()">Recalcular Amenaza SGC</button></div>
+          </div>
+          <div id="ahpChart" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <h3>Mapa de Calor de Susceptibilidad Combinada (AHP + Mora-Vahrson + InSAR)</h3>
+          <div id="chSuscGrid" class="chart-box-lg"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: VALIDACIÓN ROC-AUC (SIMMA) -->
+    <section class="tab-panel" id="tab-roc">
+      <div class="split-2">
+        <div class="card">
+          <h3>Curva de Validación ROC-AUC vs. Inventario SIMMA</h3>
+          <div id="chRoc" class="chart-box-lg"></div>
+        </div>
+        <div class="card">
+          <h3>Inventario Histórico de Movimientos en Masa (SIMMA)</h3>
+          <div class="table-wrap">
+            <table class="data-table compact" id="simmaTable">
+              <thead><tr><th>ID SIMMA</th><th>Fecha</th><th>Tipo de Movimiento</th><th>Latitud</th><th>Longitud</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: RIESGO DECRETO 1077 -->
+    <section class="tab-panel" id="tab-matrix">
+      <div class="card">
+        <h3>Matriz de Zonificación de Riesgo (Decreto 1077 / UNGRD Colombia)</h3>
+        <div class="table-wrap">
+          <table class="data-table compact" id="riskTable">
+            <thead>
+              <tr><th>Sector</th><th>Exposición</th><th>Área (ha)</th><th>|v_LOS| pico</th><th>Amenaza</th><th>Vulnerab.</th><th>Índice</th><th>Nivel de Riesgo</th><th>Medida Recomendada</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: INFORME PDF, SIG & EXCEL -->
+    <section class="tab-panel" id="tab-report">
+      <div class="split-report">
+        <div class="card">
+          <h3>Configuración de Informe Corporativo, Logos y Firmas</h3>
+          <div class="form-grid-2">
+            <label>Plantilla PDF
+              <select id="repTpl" onchange="refreshPreview()">
+                <option value="informe_insar_riesgo_sgc">Informe Integral InSAR + SGC (2 págs)</option>
+                <option value="ficha_velocidades_ps">Ficha Velocidades Sentinel-1 2D (1 pág)</option>
+                <option value="resumen_decreto1077">Resumen Riesgo Decreto 1077 (1 pág)</option>
+              </select>
+            </label>
+            <label>Empresa<input id="repCompany" /></label>
+            <label>Área de estudio<input id="aName" /></label>
+            <label>Cliente<input id="aClient" /></label>
+            <label>Ubicación<input id="aLoc" /></label>
+            <label>Código<input id="repCode" /></label>
+            <label>Elaboró<input id="repEng" /></label>
+            <label>Revisó<input id="repRevBy" /></label>
+            <label>Aprobó<input id="repAppBy" /></label>
+          </div>
+          <label class="full-lbl">Notas técnicas<textarea id="repNotes" rows="3"></textarea></label>
+          <div class="upload-grid">
+            <label class="file-btn">Logo Empresa<input type="file" accept="image/*" onchange="loadB64(this,'logo_company_b64')" /></label>
+            <label class="file-btn">Logo Cliente<input type="file" accept="image/*" onchange="loadB64(this,'logo_client_b64')" /></label>
+            <label class="file-btn">Firma Elaboró<input type="file" accept="image/*" onchange="loadB64(this,'sig_operator_b64')" /></label>
+            <label class="file-btn">Firma Revisó<input type="file" accept="image/*" onchange="loadB64(this,'sig_reviewer_b64')" /></label>
+          </div>
+          <div class="btn-row">
+            <button class="btn-primary" onclick="saveAndPreview()">Guardar y Actualizar Vista Previa</button>
+            <button class="btn-outline" onclick="exportFile('pdf')">Descargar PDF</button>
+            <button class="btn-outline" onclick="exportFile('xlsx')">Excel (.xlsx)</button>
+            <button class="btn-outline" onclick="exportFile('geojson')">GeoJSON</button>
+            <button class="btn-outline" onclick="exportFile('kml')">KML</button>
+          </div>
+        </div>
+        <div class="card preview-card">
+          <div class="preview-head">
+            <h3>Vista Previa en Vivo (PDF Corporativo)</h3>
+            <button class="btn-ghost btn-sm" onclick="refreshPreview()">↻ Refrescar</button>
+          </div>
+          <iframe id="pdfFrame" title="Vista previa PDF InSAR"></iframe>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="statusMsg">Listo · Sentinel-1 SBAS/PSI &amp; Zonificación SGC Decreto 1077 activos</span>
+    <span>100 % Local Offline · SQLite · Benchline InSAR &amp; Risk v1.0.0</span>
+  </footer>
+
+  <div class="modal-backdrop" id="helpModal" onclick="if(event.target===this)closeHelp()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Guía Técnica — Benchline InSAR &amp; Risk</h3>
+        <button class="btn-ghost btn-sm" onclick="closeHelp()">✕</button>
+      </div>
+      <div class="modal-tabs">
+        <button class="m-tab active" onclick="showHelpTab('guide')">Metodología Sentinel-1 y SGC</button>
+        <button class="m-tab" onclick="showHelpTab('qa')">Verificación QA en vivo</button>
+        <button class="m-tab" onclick="showHelpTab('shortcuts')">Atajos de teclado</button>
+      </div>
+      <div class="modal-body" id="helpBody"></div>
+    </div>
+  </div>
+
+  <script src="/static/help.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
